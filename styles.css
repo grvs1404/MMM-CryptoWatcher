@@ -1,6 +1,10 @@
 .cryptomulti-wrapper {
   font-family: inherit;
   max-width: 100%;
+  /* Keep the complete module comfortably inset from the screen/region edges. */
+  margin-left: 20px;
+  margin-right: 20px;
+  box-sizing: border-box;
 }
 
 .cryptomulti-table {
