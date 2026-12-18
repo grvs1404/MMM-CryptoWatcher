@@ -9,10 +9,10 @@ const CACHE_TTL = 24 * 60 * 60 * 1000;
 function validNumber(value) {
   if (value === null || value === undefined || value === "") return undefined;
   const number = Number(value);
-  return Number.isFinite(number) && number > 0 ? number : undefined;
+  return Number.isFinite(number) ? number : undefined;
 }
 
-function normalizeXrplCurrency(currency) {
+function validPrice(value) {\n  const number = validNumber(value);\n  return number !== undefined && number > 0 ? number : undefined;\n}\n\nfunction normalizeXrplCurrency(currency) {
   const value = String(currency || "").trim();
   if (/^[A-Fa-f0-9]{40}$/.test(value)) return value.toUpperCase();
   if (value.length <= 3) return value;
@@ -109,7 +109,7 @@ function mapCoinGecko(coin, periods) {
     id: coin.id,
     name: coin.name,
     symbol: coin.symbol,
-    price: validNumber(coin.current_price),
+    price: validPrice(coin.current_price),
     changes
   };
 }
@@ -139,7 +139,7 @@ async function getXrplPrice(token, periods, debug, apiKey, apiXRPL) {
     id,
     name: detail.name || token.name || token.currency || token.symbol,
     symbol: decodeXrplCurrency(token.displayCurrency || token.currency || detail.currency || token.symbol),
-    price: validNumber(price.usd ?? detail.usd),
+    price: validPrice(price.usd ?? detail.usd),
     changes,
     attributionUrl: "https://xrpl.to"
   };
