@@ -260,7 +260,7 @@ module.exports = NodeHelper.create({
             if (token) {
               const row = await getXrplPrice(token, periods, xrplBase, config.debug, config.xrplApiKey);
               row.label = coin.label || row.name || row.symbol;
-              row.symbol = coin.currency || row.symbol;
+              row.symbol = coin.symbol || coin.ticker || row.symbol;
               rowsByIndex[i] = row;
               continue;
             }
@@ -284,7 +284,7 @@ module.exports = NodeHelper.create({
                     config.xrplApiKey
                   );
                   row.label = coin.label || row.name || row.symbol;
-                  row.symbol = row.symbol || coin.currency;
+                  row.symbol = coin.symbol || coin.ticker || row.symbol || coin.currency;
                   rowsByIndex[i] = row;
                   continue;
                 }
