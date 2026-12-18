@@ -1,4 +1,5 @@
 const NodeHelper = require("node_helper");
+const crypto = require("crypto");
 const fetch = global.fetch || require("node-fetch");
 
 const XRPL_API = "https://api.xrpl.to/v1";
@@ -8,7 +9,21 @@ const CACHE_TTL = 24 * 60 * 60 * 1000;
 function validNumber(value) {
   if (value === null || value === undefined || value === "") return undefined;
   const number = Number(value);
-  return Number.isFinite(number) ? number : undefined;
+  return Number.isFinite(number) && number > 0 ? number : undefined;
+}
+
+function normalizeXrplCurrency(currency) {
+  const value = String(currency || "").trim();
+  if (/^[A-Fa-f0-9]{40}$/.test(value)) return value.toUpperCase();
+  if (value.length <= 3) return value;
+  return Buffer.from(value, "utf8").toString("hex").toUpperCase().padEnd(40, "0").slice(0, 40);
+}
+
+function decodeXrplCurrency(currency) {
+  const value = String(currency || "");
+  if (!/^[A-Fa-f0-9]{40}$/.test(value)) return value;
+  const bytes = Buffer.from(value, "hex");
+  return bytes.toString("utf8").replace(/\\0+$/g, "") || value;
 }
 
 function normalizePeriods(periods) {
@@ -100,8 +115,10 @@ function mapCoinGecko(coin, periods) {
 }
 
 async function getXrplPrice(token, periods, debug, apiKey, apiXRPL) {
-  const id = token.md5 || token.slug ||
-    (token.issuer && token.currency ? `${token.issuer}_${token.currency}` : null);
+  const currency = normalizeXrplCurrency(token.currency);
+  const id = token.md5 || (token.issuer && currency
+    ? crypto.createHash("md5").update(`${token.issuer}_${currency}`).digest("hex")
+    : token.slug || null);
   if (!id) throw new Error("XRPL search result did not include a usable token ID.");
 
   const apiBase = (apiXRPL || XRPL_API).replace(/\/$/, "");
@@ -121,7 +138,7 @@ async function getXrplPrice(token, periods, debug, apiKey, apiXRPL) {
     provider: "xrpl.to",
     id,
     name: detail.name || token.name || token.currency || token.symbol,
-    symbol: detail.currency || token.currency || token.symbol,
+    symbol: decodeXrplCurrency(token.displayCurrency || token.currency || detail.currency || token.symbol),
     price: validNumber(price.usd ?? detail.usd),
     changes,
     attributionUrl: "https://xrpl.to"
@@ -185,7 +202,7 @@ module.exports = NodeHelper.create({
         const source = String(coin.source || "auto").toLowerCase();
         const query = String(coin.query || coin.symbol || coin.label || coin.id || coin.currency || "").trim();
         const id = cgResolved.get(i);
-        if (id && marketRows.has(id)) {
+        if (id && marketRows.has(id) && validNumber(marketRows.get(id).current_price) !== undefined) {
           rowsByIndex[i] = {
             ...mapCoinGecko(marketRows.get(id), periods),
             label: coin.label || coin.symbol || marketRows.get(id).symbol
@@ -203,13 +220,14 @@ module.exports = NodeHelper.create({
             let token = null;
             const validIssuer = typeof coin.issuer === "string" && /^r[1-9A-HJ-NP-Za-km-z]{24,34}$/.test(coin.issuer);
             if (validIssuer && coin.currency) {
-              token = { issuer: coin.issuer, currency: coin.currency };
+              token = { issuer: coin.issuer, currency: normalizeXrplCurrency(coin.currency), displayCurrency: coin.currency };
             } else if (query || coin.currency) {
-              token = await resolveXrplToken(query || coin.currency, config.debug, config.xrplApiKey);
+              token = await resolveXrplToken(query || coin.currency, config.debug, config.xrplApiKey, config.apiXRPL);
             }
             if (token) {
               const row = await getXrplPrice(token, periods, config.debug, config.xrplApiKey, config.apiXRPL);
-              row.label = coin.label || row.symbol || row.name;
+              row.label = coin.label || row.name || row.symbol;
+              row.symbol = decodeXrplCurrency(coin.currency || row.symbol);
               rowsByIndex[i] = row;
               continue;
             }
