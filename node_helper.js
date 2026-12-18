@@ -1,10 +1,15 @@
 const NodeHelper = require("node_helper");
 const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
 const fetch = global.fetch || require("node-fetch");
 
 const DEFAULT_XRPL_API = "https://api.xrpl.to/v1";
 const searchCache = new Map();
 const CACHE_TTL = 24 * 60 * 60 * 1000;
+const HISTORY_FILE = path.join(__dirname, "price-history.json");
+const HISTORY_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const HISTORY_PERIODS = { "1h": 3600000, "24h": 86400000, "7d": 604800000, "30d": 2592000000 };
 
 function validNumber(value) {
   if (value === null || value === undefined || value === "") return undefined;
@@ -165,6 +170,78 @@ async function getXrplPrice(token, periods, apiBase, debug, apiKey) {
 }
 
 module.exports = NodeHelper.create({
+  start() {
+    this.priceHistory = [];
+    this.historyReady = this.loadPriceHistory();
+  },
+
+  async loadPriceHistory() {
+    try {
+      const raw = await fs.promises.readFile(HISTORY_FILE, "utf8");
+      const parsed = JSON.parse(raw);
+      this.priceHistory = Array.isArray(parsed) ? parsed.filter((entry) => entry && Number.isFinite(Number(entry.timestamp)) && entry.prices && typeof entry.prices === "object") : [];
+      this.prunePriceHistory(Date.now());
+    } catch (error) {
+      if (error.code !== "ENOENT") console.error("[MMM-CryptoWatcher] Could not read local price history:", error.message);
+      this.priceHistory = [];
+    }
+  },
+
+  prunePriceHistory(now) {
+    const cutoff = now - HISTORY_RETENTION_MS;
+    this.priceHistory = this.priceHistory.filter((entry) => Number(entry.timestamp) >= cutoff).sort((a, b) => Number(a.timestamp) - Number(b.timestamp));
+  },
+
+  getHistoryKey(coin, index) {
+    if (coin.id) return "coingecko:" + coin.id;
+    if (coin.issuer && coin.currency) return "xrpl:" + coin.issuer + ":" + coin.currency;
+    const query = coin.query || coin.symbol || coin.label || coin.currency || ("asset-" + index);
+    return String(coin.source || "auto").toLowerCase() + ":" + String(query).trim().toLowerCase();
+  },
+
+  async recordPriceSnapshot(coins, rows) {
+    await this.historyReady;
+    const now = Date.now();
+    const prices = {};
+    coins.forEach((coin, index) => {
+      const price = validPrice(rows[index] && rows[index].price);
+      if (price !== undefined) prices[this.getHistoryKey(coin, index)] = price;
+    });
+    if (Object.keys(prices).length) this.priceHistory.push({ timestamp: now, prices });
+    this.prunePriceHistory(now);
+    try {
+      const temporaryFile = HISTORY_FILE + ".tmp";
+      await fs.promises.writeFile(temporaryFile, JSON.stringify(this.priceHistory), "utf8");
+      await fs.promises.rename(temporaryFile, HISTORY_FILE);
+    } catch (error) {
+      console.error("[MMM-CryptoWatcher] Could not save local price history:", error.message);
+    }
+  },
+
+  applyLocalPriceChanges(coins, rows) {
+    const now = Date.now();
+    rows.forEach((row, index) => {
+      if (!row || validPrice(row.price) === undefined) return;
+      const key = this.getHistoryKey(coins[index] || {}, index);
+      row.changes = row.changes || {};
+      Object.entries(HISTORY_PERIODS).forEach(([period, duration]) => {
+        const target = now - duration;
+        let closest = null;
+        let closestDistance = Infinity;
+        this.priceHistory.forEach((snapshot) => {
+          const price = validPrice(snapshot.prices && snapshot.prices[key]);
+          if (price === undefined) return;
+          const distance = Math.abs(Number(snapshot.timestamp) - target);
+          if (distance < closestDistance) { closest = price; closestDistance = distance; }
+        });
+        if (closest !== null && closestDistance <= 600000) {
+          const change = ((Number(row.price) / closest) - 1) * 100;
+          if (Number.isFinite(change)) row.changes[period] = change;
+        }
+      });
+    });
+  },
+
   async socketNotificationReceived(notification, config) {
     if (notification !== "CRYPTO_FETCH") return;
 
@@ -308,6 +385,9 @@ module.exports = NodeHelper.create({
           error: `No matching market data found for "${query}". Try the full asset name or an explicit XRPL issuer/currency.`
         };
       }
+
+      await this.recordPriceSnapshot(coins, rowsByIndex);
+      this.applyLocalPriceChanges(coins, rowsByIndex);
 
       this.sendSocketNotification("CRYPTO_DATA", {
         rows: rowsByIndex,
