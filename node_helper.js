@@ -135,7 +135,16 @@ async function getXrplPrice(token, periods, apiBase, debug, apiKey) {
   const payload = await requestJson(url, {
     headers: apiKey ? { "X-Api-Key": apiKey } : {}
   });
-  const detail = payload.token || payload;
+  const detail = payload.token || null;
+  if (!detail || !detail.issuer || !detail.currency) {
+    throw new Error("XRPL.to did not return a matching token record.");
+  }
+  if (token.issuer && detail.issuer !== token.issuer) {
+    throw new Error("XRPL.to returned a different issuer than the configured token.");
+  }
+  if (token.currency && normalizeXrplCurrency(detail.currency) !== normalizeXrplCurrency(token.currency)) {
+    throw new Error("XRPL.to returned a different currency code than the configured token.");
+  }
   const changes = {};
   const keys = { "1h": "pro1h", "24h": "pro24h", "7d": "pro7d", "30d": "pro30d", "1y": "pro1y" };
   periods.forEach((period) => {
@@ -256,6 +265,33 @@ module.exports = NodeHelper.create({
               continue;
             }
           } catch (error) {
+            // XRPL currency codes are case-sensitive. If a configured issuer/currency
+            // pair fails, resolve the human-readable name and retry only if the issuer matches.
+            if (validIssuer && (coin.label || coin.currency)) {
+              try {
+                const discovered = await resolveXrplToken(
+                  coin.label || coin.currency,
+                  xrplBase,
+                  config.debug,
+                  config.xrplApiKey
+                );
+                if (discovered && discovered.issuer === coin.issuer) {
+                  const row = await getXrplPrice(
+                    discovered,
+                    periods,
+                    xrplBase,
+                    config.debug,
+                    config.xrplApiKey
+                  );
+                  row.label = coin.label || row.name || row.symbol;
+                  row.symbol = row.symbol || coin.currency;
+                  rowsByIndex[i] = row;
+                  continue;
+                }
+              } catch (fallbackError) {
+                if (config.debug) console.error("[MMM-CryptoWatcher] XRPL name fallback failed", coin.label || coin.currency, fallbackError.message);
+              }
+            }
             if (config.debug) console.error("[MMM-CryptoWatcher] XRPL lookup failed", query, error.message);
             rowsByIndex[i] = {
               label: coin.label || query,

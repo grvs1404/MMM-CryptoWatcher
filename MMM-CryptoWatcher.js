@@ -136,6 +136,17 @@ Module.register("MMM-CryptoWatcher", {
         const th = document.createElement("th");
         th.className = index === 0 ? "left" : "right";
         th.textContent = label;
+        if (index === 0 && this.providers.includes("xrpl.to")) {
+          const separator = document.createTextNode(" · ");
+          const credit = document.createElement("a");
+          credit.className = "cryptowatcher-inline-attribution";
+          credit.href = "https://xrpl.to";
+          credit.target = "_blank";
+          credit.rel = "noopener noreferrer";
+          credit.textContent = "Data by xrpl.to";
+          th.appendChild(separator);
+          th.appendChild(credit);
+        }
         header.appendChild(th);
       });
       table.appendChild(header);
@@ -168,10 +179,6 @@ Module.register("MMM-CryptoWatcher", {
       const validPrice = !row.error && Number.isFinite(Number(row.price)) && Number(row.price) > 0;
       if (!validPrice) {
         tr.classList.add("cryptowatcher-unavailable");
-        const status = document.createElement("span");
-        status.className = "cryptowatcher-status";
-        status.textContent = "Market data unavailable";
-        nameCell.appendChild(status);
       }
       tr.appendChild(nameCell);
 
@@ -204,18 +211,6 @@ Module.register("MMM-CryptoWatcher", {
     });
 
     wrapper.appendChild(table);
-
-    if (this.providers.includes("xrpl.to")) {
-      const credit = document.createElement("div");
-      credit.className = "dimmed xrp-crypto-attribution";
-      const link = document.createElement("a");
-      link.href = "https://xrpl.to";
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = "XRPL token data by xrpl.to";
-      credit.appendChild(link);
-      wrapper.appendChild(credit);
-    }
 
     return wrapper;
   }
