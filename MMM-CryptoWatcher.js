@@ -136,6 +136,17 @@ Module.register("MMM-CryptoWatcher", {
         const th = document.createElement("th");
         th.className = index === 0 ? "left" : "right";
         th.textContent = label;
+        if (index === 0 && this.providers.includes("xrpl.to")) {
+          const separator = document.createTextNode(" · ");
+          const credit = document.createElement("a");
+          credit.className = "cryptowatcher-inline-attribution";
+          credit.href = "https://xrpl.to";
+          credit.target = "_blank";
+          credit.rel = "noopener noreferrer";
+          credit.textContent = "Data by xrpl.to";
+          th.appendChild(separator);
+          th.appendChild(credit);
+        }
         header.appendChild(th);
       });
       table.appendChild(header);
