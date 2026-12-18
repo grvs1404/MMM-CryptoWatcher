@@ -59,14 +59,6 @@
   letter-spacing: 0.025em;
 }
 
-.cryptowatcher-status {
-  display: block;
-  margin-top: 1px;
-  color: rgba(255, 190, 110, 0.85);
-  font-size: 0.72em;
-  white-space: nowrap;
-}
-
 .cryptowatcher-unavailable td:not(:first-child) {
   opacity: 0.62;
 }
@@ -110,9 +102,5 @@
 
   .cryptomulti-table td.cryptowatcher-coin {
     max-width: 125px;
-  }
-
-  .cryptowatcher-status {
-    font-size: 0.68em;
   }
 }
