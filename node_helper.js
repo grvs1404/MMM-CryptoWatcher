@@ -130,7 +130,7 @@ async function getXrplPrice(token, periods, apiBase, debug, apiKey) {
     : token.slug || null);
   if (!id) throw new Error("XRPL search result did not include a usable token ID.");
 
-  const url = `${apiBase}/token/${encodeURIComponent(id)}?skip_metrics=true`;
+  const url = `${apiBase}/token/${encodeURIComponent(id)}`;
   if (debug) console.log("[MMM-CryptoWatcher] XRPL token", url);
   const payload = await requestJson(url, {
     headers: apiKey ? { "X-Api-Key": apiKey } : {}
