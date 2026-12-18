@@ -199,10 +199,11 @@ module.exports = NodeHelper.create({
         if (source === "xpmarket" || source === "xrpl" || source === "auto") {
           try {
             let token = null;
-            if (coin.issuer && coin.currency) {
+            const validIssuer = typeof coin.issuer === "string" && /^r[1-9A-HJ-NP-Za-km-z]{24,34}$/.test(coin.issuer);
+            if (validIssuer && coin.currency) {
               token = { issuer: coin.issuer, currency: coin.currency, slug: `${coin.issuer}-${coin.currency}` };
-            } else if (query) {
-              token = await resolveXrplToken(query, config.debug, config.xrplApiKey);
+            } else if (query || coin.currency) {
+              token = await resolveXrplToken(query || coin.currency, config.debug, config.xrplApiKey);
             }
             if (token) {
               const row = await getXrplPrice(token, periods, config.debug, config.xrplApiKey);
