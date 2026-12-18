@@ -48,7 +48,7 @@ This is the updated equivalent of the supplied configuration. It preserves the u
       { source: "xpmarket", issuer: "r3qWgpz2ry3BhcRJ8JE6rxM8esrfhuKp4R", currency: "ASC", label: "Ascension" },
       { source: "xpmarket", issuer: "rSTAYKxF2K77ZLZ8GoAwTqPGaphAqMyXV", currency: "STX", label: "StaykX" },
       { source: "xpmarket", issuer: "r4M4TzSypz2gRdS86hTM7oFcSs6yRmEPKZ", currency: "SHROOMIES", label: "Shroomies" },
-      { source: "xpmarket", issuer: "rPxw83ZP6thv7KmG5DpAW4cDW55DZRZ9wu", currency: "SCHMECKLES", label: "Schmeckles" },
+      { source: "xpmarket", issuer: "rPxw83ZP6thv7KmG5DpAW4cDW55DZRZ9wu", currency: "Schmeckles", label: "Schmeckles" },
       { source: "xpmarket", issuer: "r3qWgpz2ry3BhcRJ8JE6rxM8esrfhuKp4R", currency: "RPR", label: "Reaper" },
       { source: "xpmarket", issuer: "rHLRdLwXiBZSD53ZQz8ogGJz25LzNCCjSz", currency: "GRIM", label: "GRIM" }
     ]
