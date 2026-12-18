@@ -10,7 +10,7 @@ Module.register("MMM-CryptoWatcher", {
       { source: "coingecko", id: "cardano", label: "ADA" }
     ],
     vsCurrency: "usd",
-    changePeriods: ["24h", "7d"],
+    changePeriods: ["1h", "24h", "7d", "30d"],
     showHeaders: true,
     updateInterval: 5 * 60 * 1000,
     retryDelay: 30 * 1000,
@@ -26,6 +26,7 @@ Module.register("MMM-CryptoWatcher", {
     this.loaded = false;
     this.error = null;
     this.rows = [];
+    this.providers = [];
     this.updateTimer = null;
     this.config.vsCurrency = String(this.config.vsCurrency || "usd").toLowerCase();
     this.config.changePeriods = (this.config.changePeriods || ["24h"])
@@ -62,6 +63,7 @@ Module.register("MMM-CryptoWatcher", {
       this.loaded = true;
       this.error = null;
       this.rows = Array.isArray(payload?.rows) ? payload.rows : [];
+      this.providers = Array.isArray(payload?.providers) ? payload.providers : [];
       this.updateDom();
       this.scheduleUpdate(this.config.updateInterval);
       return;
@@ -172,6 +174,20 @@ Module.register("MMM-CryptoWatcher", {
     });
 
     wrapper.appendChild(table);
+
+    if (this.providers.includes("xrpl.to")) {
+      const credit = document.createElement("div");
+      credit.className = "dimmed xrp-crypto-attribution";
+      credit.style.fontSize = "0.65em";
+      credit.style.marginTop = "4px";
+      const link = document.createElement("a");
+      link.href = "https://xrpl.to";
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "XRPL token data by xrpl.to";
+      credit.appendChild(link);
+      wrapper.appendChild(credit);
+    }
     return wrapper;
   }
 });
