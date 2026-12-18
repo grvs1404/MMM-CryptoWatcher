@@ -1,13 +1,14 @@
 # MMM-CryptoWatcher
 
-A MagicMirror² cryptocurrency discovery and pricing module. Enter a coin name or ticker and the module resolves it automatically instead of requiring you to find and maintain provider-specific IDs.
+A MagicMirror² cryptocurrency discovery and pricing module. Enter a coin name or ticker and the module resolves it automatically instead of requiring a provider-specific ID.
 
-## Supported data sources
+## Data sources
 
-- **CoinGecko** — searches listed coins by name or ticker, then batches current prices and supported percentage changes.
-- **XRPL.to** — fallback discovery and pricing for XRP Ledger tokens, including tokens that are not listed on CoinGecko. XRPL.to data requires visible attribution in the module; the module adds this automatically when XRPL data is displayed.
+- **CoinGecko** searches listed cryptocurrencies by name or ticker, then batches current prices and supported percentage changes.
+- **XRPL.to** searches and prices XRP Ledger tokens, including tokens that are not listed on CoinGecko. Existing `source: "xpmarket"` entries remain accepted for compatibility, but XRPL token lookup is served by the documented XRPL.to API.
+- **Automatic lookup** (`source: "auto"`) tries CoinGecko first and then XRPL.to. Use a full coin name for ambiguous tickers.
 
-No single provider lists every cryptocurrency. The module searches both sources, and reports when an asset cannot be found rather than displaying `NaN`.
+No single provider lists every cryptocurrency or every exchange-traded asset. The module reports unavailable data instead of displaying `NaN`.
 
 ## Installation
 
@@ -19,69 +20,59 @@ cd MMM-CryptoWatcher
 
 ## Configuration
 
-Use `source: "auto"` and provide a `query`. The module searches CoinGecko first and then the XRPL token index.
+This is the updated equivalent of the supplied configuration. It preserves the user's tracked assets and labels, changes ordinary coins to automatic discovery, and keeps the known XRPL issuer/currency pairs.
 
 ```js
 {
   module: "MMM-CryptoWatcher",
-  position: "bottom_left",
+  position: "top_left",
   config: {
-    header: "Crypto",
+    debug: true,
+    apiXRPL: "https://api.xrpl.to/v1",
+    xrplApiKey: "", // optional; most read endpoints work without a key
     vsCurrency: "usd",
+    updateInterval: 5 * 60 * 1000,
+    fiatRound: 4,
     changePeriods: ["1h", "24h", "7d", "30d"],
-    updateInterval: 300000,
-    xrplApiKey: "", // optional free API key from xrpl.to for higher rate limits
     coins: [
       { source: "auto", query: "Bitcoin", label: "BTC" },
       { source: "auto", query: "Ethereum", label: "ETH" },
       { source: "auto", query: "Solana", label: "SOL" },
       { source: "auto", query: "Cardano", label: "ADA" },
       { source: "auto", query: "XRP", label: "XRP" },
+      { source: "auto", query: "Pillar", label: "PLR" },
       { source: "auto", query: "Stellar", label: "XLM" },
       { source: "auto", query: "Shiba Inu", label: "SHIB" },
-      { source: "auto", query: "Plur", label: "PLR" },
-      { source: "auto", query: "Ascension", label: "ASC" },
-      { source: "auto", query: "Reaper", label: "RPR" },
-      { source: "auto", query: "StaykX", label: "STX" },
-      { source: "auto", query: "GRIM", label: "GRIM" }
+      { source: "auto", query: "Hedera", label: "HBAR" },
+      { source: "xpmarket", issuer: "rf5Jzzy6oAFBJjLhokha1v8pXVgYYjee3b", currency: "ARK", label: "ARK" },
+      { source: "xpmarket", issuer: "r3qWgpz2ry3BhcRJ8JE6rxM8esrfhuKp4R", currency: "ASC", label: "Ascension" },
+      { source: "xpmarket", issuer: "rSTAYKxF2K77ZLZ8GoAwTqPGaphAqMyXV", currency: "STX", label: "StaykX" },
+      { source: "xpmarket", issuer: "r4M4TzSypz2gRdS86hTM7oFcSs6yRmEPKZ", currency: "SHROOMIES", label: "Shroomies" },
+      { source: "xpmarket", issuer: "rPxw83ZP6thv7KmG5DpAW4cDW55DZRZ9wu", currency: "SCHMECKLES", label: "Schmeckles" },
+      { source: "xpmarket", issuer: "r3qWgpz2ry3BhcRJ8JE6rxM8esrfhuKp4R", currency: "RPR", label: "Reaper" },
+      { source: "xpmarket", issuer: "rHLRdLwXiBZSD53ZQz8ogGJz25LzNCCjSz", currency: "GRIM", label: "GRIM" }
     ]
   }
 },
 ```
 
-For ambiguous tickers, use the full asset name. Symbols are not globally unique, so a ticker-only search may match a different asset with the same symbol. If an XRPL token has multiple similarly named entries, specify its issuer and currency explicitly:
+### Configuration notes
 
-```js
-{ source: "xrpl", issuer: "rISSUER_ADDRESS", currency: "TOKEN_CODE", label: "TOKEN" }
-```
-
-You can also pin a known CoinGecko ID:
-
-```js
-{ source: "coingecko", id: "bitcoin", label: "BTC" }
-```
-
-## Configuration options
-
-| Option | Default | Description |
-| --- | --- | --- |
-| `header` | `Crypto` | Module header |
-| `coins` | BTC, ETH, SOL, ADA | Assets to display |
-| `vsCurrency` | `usd` | Quote currency |
-| `changePeriods` | `["1h", "24h", "7d", "30d"]` | Percentage-change columns |
-| `showHeaders` | `true` | Show table headings |
-| `updateInterval` | `300000` | Refresh interval in milliseconds |
-| `retryDelay` | `30000` | Retry delay after request errors |
-| `debug` | `false` | Log lookup and market request details |
-
-Search results are cached for 24 hours to reduce provider requests. Market prices are refreshed at the configured interval. A missing price/change is shown as an em dash, never as `NaN`. XRPL.to anonymous usage is limited; for a dashboard tracking many XRPL tokens with frequent refreshes, obtain a free API key from [xrpl.to](https://xrpl.to/docs) and set `xrplApiKey`. The module sends it as the documented `X-Api-Key` header.
+- `source: "auto"` resolves names/tickers against CoinGecko and then XRPL.to. Prefer full names where symbols are ambiguous.
+- `source: "coingecko"` with an `id` pins a specific CoinGecko asset.
+- `source: "xpmarket"` with `issuer` and `currency` preserves existing XRPL token configuration. It now uses XRPL.to's documented `/v1/token/{id}` API, with the issuer/currency identifier.
+- The former `apiXPMarket` setting is no longer used by the new resolver. Configure `apiXRPL` instead.
+- `xpHistoryEnabled` and `xpHistoryRetentionDays` are not implemented in this version; the 1h/24h/7d/30d values shown are provider-reported percentage changes, not locally stored history.
+- Search matches are cached for 24 hours; market prices refresh at `updateInterval`.
+- XRPL.to requires a visible clickable attribution link whenever its data is displayed. The module adds this automatically.
+- Most XRPL.to read endpoints work without a key. An optional free API key raises rate limits; set `xrplApiKey` if you obtain one.
 
 ## Troubleshooting
 
 - Confirm the config uses `module: "MMM-CryptoWatcher"` exactly.
-- If an asset is ambiguous, replace its ticker query with the full coin name or use an explicit provider ID/issuer.
-- Enable `debug: true` and inspect `pm2 logs mm` for provider lookup failures and rate limits.
-- Increase `updateInterval` if a provider rate-limits requests.
+- Enable `debug: true` inside the module's `config` object and inspect `pm2 logs mm`.
+- If a ticker resolves to the wrong asset, use the full asset name or pin its provider ID/issuer.
+- Missing provider data is displayed as an em dash, not `NaN`.
 
 ## License
 
