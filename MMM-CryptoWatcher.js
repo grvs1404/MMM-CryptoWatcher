@@ -4,10 +4,10 @@ Module.register("MMM-CryptoWatcher", {
   defaults: {
     header: "Crypto",
     coins: [
-      { source: "coingecko", id: "bitcoin", label: "BTC" },
-      { source: "coingecko", id: "ethereum", label: "ETH" },
-      { source: "coingecko", id: "solana", label: "SOL" },
-      { source: "coingecko", id: "cardano", label: "ADA" }
+      { source: "auto", query: "Bitcoin", label: "BTC" },
+      { source: "auto", query: "Ethereum", label: "ETH" },
+      { source: "auto", query: "Solana", label: "SOL" },
+      { source: "auto", query: "Cardano", label: "ADA" }
     ],
     vsCurrency: "usd",
     changePeriods: ["1h", "24h", "7d", "30d"],
