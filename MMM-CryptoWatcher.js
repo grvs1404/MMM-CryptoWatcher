@@ -168,10 +168,6 @@ Module.register("MMM-CryptoWatcher", {
       const validPrice = !row.error && Number.isFinite(Number(row.price)) && Number(row.price) > 0;
       if (!validPrice) {
         tr.classList.add("cryptowatcher-unavailable");
-        const status = document.createElement("span");
-        status.className = "cryptowatcher-status";
-        status.textContent = "Market data unavailable";
-        nameCell.appendChild(status);
       }
       tr.appendChild(nameCell);
 
