@@ -1,54 +1,61 @@
 # MMM-CryptoWatcher
 
-A MagicMirror² module that displays multiple cryptocurrencies in a single table while allowing per-coin data sources.
-
-Supported data sources:
-- **CoinGecko** — general purpose, large-cap coins (BTC, ETH, SOL, ADA, ...).
-- **XPMarket** — XRPL-native tokens and orderbook data (XRP, PLR, ARK, GRIM, ...).
+A MagicMirror² module that displays multiple cryptocurrencies in one table, with support for CoinGecko and XPMarket data sources.
 
 ## Installation
 
 ```bash
 cd ~/MagicMirror/modules
 git clone https://github.com/grvs1404/MMM-CryptoWatcher.git
+cd MMM-CryptoWatcher
 ```
 
-## Example config
+Add the module to `config/config.js`. The module name is **MMM-CryptoWatcher** (it must match the name used by `Module.register`):
 
 ```js
 {
   module: "MMM-CryptoWatcher",
   position: "bottom_left",
   config: {
+    header: "Crypto",
     vsCurrency: "usd",
-    changePeriods: ["24h","7d"],
+    changePeriods: ["24h", "7d"],
+    updateInterval: 300000,
     coins: [
       { source: "coingecko", id: "bitcoin", label: "BTC" },
       { source: "coingecko", id: "ethereum", label: "ETH" },
-      { source: "coingecko", id: "solana", label: "SOL" },
-      { source: "coingecko", id: "cardano", label: "ADA" },
-      { source: "xpmarket", issuer: "rEXAMPLE1", currency: "XRP", label: "XRP" },
-      { source: "xpmarket", issuer: "rEXAMPLE2", currency: "PLR", label: "PLR" }
+      { source: "coingecko", id: "solana", label: "SOL" }
     ]
   }
 },
 ```
 
-### Notes
+Restart MagicMirror after changing the configuration.
 
-- For XPMarket tokens, you **must** provide the issuer address (the account on the XRP Ledger that issues the token). Replace `rEXAMPLE1` etc. with the real issuers.
-- CoinGecko entries use CoinGecko IDs (e.g., `bitcoin`, `ethereum`, `ripple`).
-- The module requests CoinGecko in a single batched call and queries XPMarket per-token.
-- XPMarket's exact fields may vary; the module tries common fields (`last_price`, `price`, `change_24h`, etc.) and falls back gracefully.
+## Data sources
+
+- **CoinGecko**: use CoinGecko coin IDs such as `bitcoin`, `ethereum`, or `ripple`. Requests are batched into one market-data request.
+- **XPMarket**: configure an XRPL token with `{ source: "xpmarket", issuer: "ISSUER_ADDRESS", currency: "TOKEN_CODE", label: "TOKEN" }`. Use the exact issuer and currency code for the asset. The XPMarket API response and endpoint availability can change; enable `debug: true` to log request URLs and inspect `pm2 logs mm`.
+
+## Configuration
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `header` | `Crypto` | Module header |
+| `coins` | BTC, ETH, SOL, ADA | Assets to display |
+| `vsCurrency` | `usd` | Quote currency |
+| `changePeriods` | `["24h", "7d"]` | Percentage-change columns |
+| `showHeaders` | `true` | Show table headings |
+| `updateInterval` | `300000` | Refresh interval in milliseconds |
+| `retryDelay` | `30000` | Retry delay after a request error |
+| `debug` | `false` | Log data-request URLs |
 
 ## Troubleshooting
 
-- If you see `No data available.` check `pm2 logs mm` for module debug output.
-- To enable debug:
-  ```js
-  config: { ..., debug: true }
-  ```
-  Then check logs for the constructed request URLs.
+- If the module does not appear, verify the config uses `module: "MMM-CryptoWatcher"` exactly and check `pm2 logs mm`.
+- If prices do not load, enable `debug: true` and check the MagicMirror logs for API errors or rate limits.
+- CoinGecko may rate-limit repeated requests. Increase `updateInterval` if needed.
 
 ## License
+
 MIT
