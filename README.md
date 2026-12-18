@@ -1,6 +1,13 @@
 # MMM-CryptoWatcher
 
-A MagicMirror² module that displays multiple cryptocurrencies in one table, with support for CoinGecko and XPMarket data sources.
+A MagicMirror² cryptocurrency discovery and pricing module. Enter a coin name or ticker and the module resolves it automatically instead of requiring you to find and maintain provider-specific IDs.
+
+## Supported data sources
+
+- **CoinGecko** — searches listed coins by name or ticker, then batches current prices and supported percentage changes.
+- **XRPL.to** — fallback discovery and pricing for XRP Ledger tokens, including tokens that are not listed on CoinGecko. XRPL.to data requires visible attribution in the module; the module adds this automatically when XRPL data is displayed.
+
+No single provider lists every cryptocurrency. The module searches both sources, and reports when an asset cannot be found rather than displaying `NaN`.
 
 ## Installation
 
@@ -10,7 +17,9 @@ git clone https://github.com/grvs1404/MMM-CryptoWatcher.git
 cd MMM-CryptoWatcher
 ```
 
-Add the module to `config/config.js`. The module name is **MMM-CryptoWatcher** (it must match the name used by `Module.register`):
+## Configuration
+
+Use `source: "auto"` and provide a `query`. The module searches CoinGecko first and then the XRPL token index.
 
 ```js
 {
@@ -19,42 +28,59 @@ Add the module to `config/config.js`. The module name is **MMM-CryptoWatcher** (
   config: {
     header: "Crypto",
     vsCurrency: "usd",
-    changePeriods: ["24h", "7d"],
+    changePeriods: ["1h", "24h", "7d", "30d"],
     updateInterval: 300000,
     coins: [
-      { source: "coingecko", id: "bitcoin", label: "BTC" },
-      { source: "coingecko", id: "ethereum", label: "ETH" },
-      { source: "coingecko", id: "solana", label: "SOL" }
+      { source: "auto", query: "Bitcoin", label: "BTC" },
+      { source: "auto", query: "Ethereum", label: "ETH" },
+      { source: "auto", query: "Solana", label: "SOL" },
+      { source: "auto", query: "Cardano", label: "ADA" },
+      { source: "auto", query: "XRP", label: "XRP" },
+      { source: "auto", query: "Stellar", label: "XLM" },
+      { source: "auto", query: "Shiba Inu", label: "SHIB" },
+      { source: "auto", query: "Plur", label: "PLR" },
+      { source: "auto", query: "Ascension", label: "ASC" },
+      { source: "auto", query: "Reaper", label: "RPR" },
+      { source: "auto", query: "StaykX", label: "STX" },
+      { source: "auto", query: "GRIM", label: "GRIM" }
     ]
   }
 },
 ```
 
-Restart MagicMirror after changing the configuration.
+For ambiguous tickers, use the full asset name. Symbols are not globally unique, so a ticker-only search may match a different asset with the same symbol. If an XRPL token has multiple similarly named entries, specify its issuer and currency explicitly:
 
-## Data sources
+```js
+{ source: "xrpl", issuer: "rISSUER_ADDRESS", currency: "TOKEN_CODE", label: "TOKEN" }
+```
 
-- **CoinGecko**: use CoinGecko coin IDs such as `bitcoin`, `ethereum`, or `ripple`. Requests are batched into one market-data request.
-- **XPMarket**: configure an XRPL token with `{ source: "xpmarket", issuer: "ISSUER_ADDRESS", currency: "TOKEN_CODE", label: "TOKEN" }`. Use the exact issuer and currency code for the asset. The XPMarket API response and endpoint availability can change; enable `debug: true` to log request URLs and inspect `pm2 logs mm`.
+You can also pin a known CoinGecko ID:
 
-## Configuration
+```js
+{ source: "coingecko", id: "bitcoin", label: "BTC" }
+```
+
+## Configuration options
 
 | Option | Default | Description |
 | --- | --- | --- |
 | `header` | `Crypto` | Module header |
 | `coins` | BTC, ETH, SOL, ADA | Assets to display |
 | `vsCurrency` | `usd` | Quote currency |
-| `changePeriods` | `["24h", "7d"]` | Percentage-change columns |
+| `changePeriods` | `["1h", "24h", "7d", "30d"]` | Percentage-change columns |
 | `showHeaders` | `true` | Show table headings |
 | `updateInterval` | `300000` | Refresh interval in milliseconds |
-| `retryDelay` | `30000` | Retry delay after a request error |
-| `debug` | `false` | Log data-request URLs |
+| `retryDelay` | `30000` | Retry delay after request errors |
+| `debug` | `false` | Log lookup and market request details |
+
+Search results are cached for 24 hours to reduce provider requests. Market prices are refreshed at the configured interval. A missing price/change is shown as an em dash, never as `NaN`.
 
 ## Troubleshooting
 
-- If the module does not appear, verify the config uses `module: "MMM-CryptoWatcher"` exactly and check `pm2 logs mm`.
-- If prices do not load, enable `debug: true` and check the MagicMirror logs for API errors or rate limits.
-- CoinGecko may rate-limit repeated requests. Increase `updateInterval` if needed.
+- Confirm the config uses `module: "MMM-CryptoWatcher"` exactly.
+- If an asset is ambiguous, replace its ticker query with the full coin name or use an explicit provider ID/issuer.
+- Enable `debug: true` and inspect `pm2 logs mm` for provider lookup failures and rate limits.
+- Increase `updateInterval` if a provider rate-limits requests.
 
 ## License
 
