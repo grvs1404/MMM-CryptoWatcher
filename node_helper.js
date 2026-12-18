@@ -55,12 +55,13 @@ async function resolveCoinGecko(query, apiBase, debug) {
   return value;
 }
 
-async function resolveXrplToken(query, debug, apiKey) {
+async function resolveXrplToken(query, debug, apiKey, apiXRPL) {
   const key = `xrpl:${String(query).toLowerCase()}`;
   const cached = searchCache.get(key);
   if (cached && Date.now() - cached.time < CACHE_TTL) return cached.value;
 
-  const data = await requestJson(`${XRPL_API}/search`, {
+  const apiBase = (apiXRPL || XRPL_API).replace(/\/$/, "");
+  const data = await requestJson(`${apiBase}/search`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(apiKey ? { "X-Api-Key": apiKey } : {}) },
     body: JSON.stringify({ search: query, limit: 30, offset: 0 })
@@ -98,12 +99,13 @@ function mapCoinGecko(coin, periods) {
   };
 }
 
-async function getXrplPrice(token, periods, debug, apiKey) {
+async function getXrplPrice(token, periods, debug, apiKey, apiXRPL) {
   const id = token.md5 || token.slug ||
     (token.issuer && token.currency ? `${token.issuer}_${token.currency}` : null);
   if (!id) throw new Error("XRPL search result did not include a usable token ID.");
 
-  const url = `${XRPL_API}/token/${encodeURIComponent(id)}`;
+  const apiBase = (apiXRPL || XRPL_API).replace(/\/$/, "");
+  const url = `${apiBase}/token/${encodeURIComponent(id)}`;
   if (debug) console.log("[MMM-CryptoWatcher] XRPL token", url);
   const payload = await requestJson(url, { headers: apiKey ? { "X-Api-Key": apiKey } : {} });
   const detail = payload.token || payload;
@@ -201,12 +203,12 @@ module.exports = NodeHelper.create({
             let token = null;
             const validIssuer = typeof coin.issuer === "string" && /^r[1-9A-HJ-NP-Za-km-z]{24,34}$/.test(coin.issuer);
             if (validIssuer && coin.currency) {
-              token = { issuer: coin.issuer, currency: coin.currency, slug: `${coin.issuer}-${coin.currency}` };
+              token = { issuer: coin.issuer, currency: coin.currency };
             } else if (query || coin.currency) {
               token = await resolveXrplToken(query || coin.currency, config.debug, config.xrplApiKey);
             }
             if (token) {
-              const row = await getXrplPrice(token, periods, config.debug, config.xrplApiKey);
+              const row = await getXrplPrice(token, periods, config.debug, config.xrplApiKey, config.apiXRPL);
               row.label = coin.label || row.symbol || row.name;
               rowsByIndex[i] = row;
               continue;
