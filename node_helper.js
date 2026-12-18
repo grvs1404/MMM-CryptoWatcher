@@ -1,7 +1,8 @@
 const NodeHelper = require("node_helper");
+const crypto = require("crypto");
 const fetch = global.fetch || require("node-fetch");
 
-const XRPL_API = "https://api.xrpl.to/v1";
+const DEFAULT_XRPL_API = "https://api.xrpl.to/v1";
 const searchCache = new Map();
 const CACHE_TTL = 24 * 60 * 60 * 1000;
 
@@ -9,6 +10,25 @@ function validNumber(value) {
   if (value === null || value === undefined || value === "") return undefined;
   const number = Number(value);
   return Number.isFinite(number) ? number : undefined;
+}
+
+function validPrice(value) {
+  const number = validNumber(value);
+  return number !== undefined && number > 0 ? number : undefined;
+}
+
+function normalizeXrplCurrency(currency) {
+  const value = String(currency || "").trim();
+  if (/^[A-Fa-f0-9]{40}$/.test(value)) return value.toUpperCase();
+  if (value.length <= 3) return value;
+  return Buffer.from(value, "utf8").toString("hex").toUpperCase().padEnd(40, "0").slice(0, 40);
+}
+
+function decodeXrplCurrency(currency) {
+  const value = String(currency || "");
+  if (!/^[A-Fa-f0-9]{40}$/.test(value)) return value;
+  const bytes = Buffer.from(value, "hex");
+  return bytes.toString("utf8").replace(new RegExp("\\x00+$"), "") || value;
 }
 
 function normalizePeriods(periods) {
@@ -20,7 +40,7 @@ async function requestJson(url, options = {}) {
     ...options,
     headers: {
       accept: "application/json",
-      "user-agent": "MMM-CryptoWatcher/1.1 (MagicMirror cryptocurrency module)",
+      "user-agent": "MMM-CryptoWatcher/1.2 (MagicMirror cryptocurrency module)",
       ...(options.headers || {})
     }
   });
@@ -48,37 +68,41 @@ async function resolveCoinGecko(query, apiBase, debug) {
     String(coin.id || "").toLowerCase() === needle
   );
   const candidates = exact.length ? exact : coins;
-  candidates.sort((a, b) => (a.market_cap_rank || Number.MAX_SAFE_INTEGER) -
-    (b.market_cap_rank || Number.MAX_SAFE_INTEGER));
-  const value = candidates[0] || null;
-  searchCache.set(key, { time: Date.now(), value });
-  return value;
+  candidates.sort((a, b) =>
+    (a.market_cap_rank || Number.MAX_SAFE_INTEGER) - (b.market_cap_rank || Number.MAX_SAFE_INTEGER)
+  );
+  const match = candidates[0] || null;
+  searchCache.set(key, { time: Date.now(), value: match });
+  return match;
 }
 
-async function resolveXrplToken(query, debug, apiKey, apiXRPL) {
+async function resolveXrplToken(query, apiBase, debug, apiKey) {
   const key = `xrpl:${String(query).toLowerCase()}`;
   const cached = searchCache.get(key);
   if (cached && Date.now() - cached.time < CACHE_TTL) return cached.value;
 
-  const apiBase = (apiXRPL || XRPL_API).replace(/\/$/, "");
   const data = await requestJson(`${apiBase}/search`, {
     method: "POST",
-    headers: { "content-type": "application/json", ...(apiKey ? { "X-Api-Key": apiKey } : {}) },
+    headers: {
+      "content-type": "application/json",
+      ...(apiKey ? { "X-Api-Key": apiKey } : {})
+    },
     body: JSON.stringify({ search: query, limit: 30, offset: 0 })
   });
   const tokens = Array.isArray(data.tokens) ? data.tokens : [];
   const needle = String(query).trim().toLowerCase();
   const exact = tokens.filter((token) =>
     String(token.currency || "").toLowerCase() === needle ||
+    String(decodeXrplCurrency(token.currency) || "").toLowerCase() === needle ||
     String(token.name || "").toLowerCase() === needle ||
     String(token.symbol || "").toLowerCase() === needle ||
     String(token.slug || "").toLowerCase() === needle
   );
   const candidates = exact.length ? exact : tokens;
-  const token = candidates[0] || null;
-  searchCache.set(key, { time: Date.now(), value: token });
-  if (debug) console.log("[MMM-CryptoWatcher] XRPL search matched", token?.name, token?.slug);
-  return token;
+  const match = candidates[0] || null;
+  searchCache.set(key, { time: Date.now(), value: match });
+  if (debug) console.log("[MMM-CryptoWatcher] XRPL search matched", match?.name, match?.md5);
+  return match;
 }
 
 function mapCoinGecko(coin, periods) {
@@ -93,36 +117,39 @@ function mapCoinGecko(coin, periods) {
     provider: "CoinGecko",
     id: coin.id,
     name: coin.name,
-    symbol: coin.symbol,
-    price: validNumber(coin.current_price),
+    symbol: String(coin.symbol || "").toUpperCase(),
+    price: validPrice(coin.current_price),
     changes
   };
 }
 
-async function getXrplPrice(token, periods, debug, apiKey, apiXRPL) {
-  const id = token.md5 || token.slug ||
-    (token.issuer && token.currency ? `${token.issuer}_${token.currency}` : null);
+async function getXrplPrice(token, periods, apiBase, debug, apiKey) {
+  const currency = normalizeXrplCurrency(token.currency);
+  const id = token.md5 || (token.issuer && currency
+    ? crypto.createHash("md5").update(`${token.issuer}_${currency}`).digest("hex")
+    : token.slug || null);
   if (!id) throw new Error("XRPL search result did not include a usable token ID.");
 
-  const apiBase = (apiXRPL || XRPL_API).replace(/\/$/, "");
-  const url = `${apiBase}/token/${encodeURIComponent(id)}`;
+  const url = `${apiBase}/token/${encodeURIComponent(id)}?skip_metrics=true`;
   if (debug) console.log("[MMM-CryptoWatcher] XRPL token", url);
-  const payload = await requestJson(url, { headers: apiKey ? { "X-Api-Key": apiKey } : {} });
+  const payload = await requestJson(url, {
+    headers: apiKey ? { "X-Api-Key": apiKey } : {}
+  });
   const detail = payload.token || payload;
-  const price = detail.price || detail;
   const changes = {};
   const keys = { "1h": "pro1h", "24h": "pro24h", "7d": "pro7d", "30d": "pro30d", "1y": "pro1y" };
   periods.forEach((period) => {
-    changes[period] = validNumber(price[keys[period]]);
+    changes[period] = validNumber(detail[keys[period]]);
   });
 
+  const displayCurrency = token.displayCurrency || decodeXrplCurrency(detail.currency || token.currency);
   return {
     source: "xrpl",
     provider: "xrpl.to",
     id,
-    name: detail.name || token.name || token.currency || token.symbol,
-    symbol: detail.currency || token.currency || token.symbol,
-    price: validNumber(price.usd ?? detail.usd),
+    name: detail.name || token.name || displayCurrency,
+    symbol: displayCurrency,
+    price: validPrice(detail.usd ?? detail.price?.usd),
     changes,
     attributionUrl: "https://xrpl.to"
   };
@@ -138,13 +165,14 @@ module.exports = NodeHelper.create({
     const cgIds = new Set();
     const cgResolved = new Map();
     const cgBase = config.apiCoinGecko || "https://api.coingecko.com/api/v3";
+    const xrplBase = (config.apiXRPL || DEFAULT_XRPL_API).replace(/\/$/, "");
 
     try {
-      // Resolve free-form names/tickers once per day, then batch all CoinGecko prices.
       for (let i = 0; i < coins.length; i += 1) {
         const coin = coins[i];
         const source = String(coin.source || "auto").toLowerCase();
         const query = String(coin.query || coin.symbol || coin.label || coin.id || coin.currency || "").trim();
+
         if (source === "coingecko" && coin.id) {
           cgIds.add(coin.id);
           cgResolved.set(i, coin.id);
@@ -185,45 +213,63 @@ module.exports = NodeHelper.create({
         const source = String(coin.source || "auto").toLowerCase();
         const query = String(coin.query || coin.symbol || coin.label || coin.id || coin.currency || "").trim();
         const id = cgResolved.get(i);
-        if (id && marketRows.has(id)) {
+        const market = id ? marketRows.get(id) : null;
+
+        if (market && validPrice(market.current_price) !== undefined) {
           rowsByIndex[i] = {
-            ...mapCoinGecko(marketRows.get(id), periods),
-            label: coin.label || coin.symbol || marketRows.get(id).symbol
+            ...mapCoinGecko(market, periods),
+            label: coin.label || market.symbol
           };
           continue;
         }
 
         if (source === "coingecko") {
-          rowsByIndex[i] = { label: coin.label || query, symbol: coin.symbol || query, error: "Not found on CoinGecko." };
+          rowsByIndex[i] = {
+            label: coin.label || query,
+            symbol: coin.symbol || query,
+            error: "No valid price returned by CoinGecko."
+          };
           continue;
         }
 
         if (source === "xpmarket" || source === "xrpl" || source === "auto") {
           try {
             let token = null;
-            const validIssuer = typeof coin.issuer === "string" && /^r[1-9A-HJ-NP-Za-km-z]{24,34}$/.test(coin.issuer);
+            const validIssuer = typeof coin.issuer === "string" &&
+              /^r[1-9A-HJ-NP-Za-km-z]{24,34}$/.test(coin.issuer);
+
             if (validIssuer && coin.currency) {
-              token = { issuer: coin.issuer, currency: coin.currency };
+              token = {
+                issuer: coin.issuer,
+                currency: normalizeXrplCurrency(coin.currency),
+                displayCurrency: coin.currency
+              };
             } else if (query || coin.currency) {
-              token = await resolveXrplToken(query || coin.currency, config.debug, config.xrplApiKey);
+              token = await resolveXrplToken(query || coin.currency, xrplBase, config.debug, config.xrplApiKey);
             }
+
             if (token) {
-              const row = await getXrplPrice(token, periods, config.debug, config.xrplApiKey, config.apiXRPL);
-              row.label = coin.label || row.symbol || row.name;
+              const row = await getXrplPrice(token, periods, xrplBase, config.debug, config.xrplApiKey);
+              row.label = coin.label || row.name || row.symbol;
+              row.symbol = coin.currency || row.symbol;
               rowsByIndex[i] = row;
               continue;
             }
           } catch (error) {
             if (config.debug) console.error("[MMM-CryptoWatcher] XRPL lookup failed", query, error.message);
-            rowsByIndex[i] = { label: coin.label || query, symbol: coin.symbol || query, error: error.message };
+            rowsByIndex[i] = {
+              label: coin.label || query,
+              symbol: coin.currency || coin.symbol || query,
+              error: error.message
+            };
             continue;
           }
         }
 
         rowsByIndex[i] = {
           label: coin.label || query,
-          symbol: coin.symbol || query,
-          error: `No matching market data found for "${query}". Try the full coin name or add an issuer for an XRPL token.`
+          symbol: coin.currency || coin.symbol || query,
+          error: `No matching market data found for "${query}". Try the full asset name or an explicit XRPL issuer/currency.`
         };
       }
 

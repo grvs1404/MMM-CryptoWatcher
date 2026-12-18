@@ -92,11 +92,13 @@ Module.register("MMM-CryptoWatcher", {
     if (value === null || value === undefined || value === "" || !Number.isFinite(Number(value))) {
       return "—";
     }
+    const number = Number(value);
+    if (number <= 0) return "—";
     const decimals = this.isFiat(vsCurrency) ? this.config.fiatRound : this.config.nonFiatRound;
     return new Intl.NumberFormat(this.config.locale, {
       minimumFractionDigits: 0,
       maximumFractionDigits: decimals
-    }).format(Number(value));
+    }).format(number);
   },
 
   getDom() {
@@ -141,29 +143,55 @@ Module.register("MMM-CryptoWatcher", {
 
     this.rows.forEach((row) => {
       const tr = document.createElement("tr");
+      const symbolText = String(row.symbol || "").toUpperCase();
+      const labelText = String(row.label || "").trim();
+      const nameText = String(row.name || "").trim();
+      const primaryText = labelText && labelText.toUpperCase() !== symbolText
+        ? labelText
+        : (nameText || labelText || symbolText || "Unknown");
+
       const nameCell = document.createElement("td");
-      nameCell.className = "left";
-      nameCell.appendChild(document.createTextNode(row.label || row.name || row.id || "Unknown"));
-      const symbol = document.createElement("span");
-      symbol.className = "dimmed";
-      symbol.textContent = ` (${String(row.symbol || row.currency || "").toUpperCase()})`;
-      nameCell.appendChild(symbol);
+      nameCell.className = "cryptowatcher-coin";
+      nameCell.title = row.error || primaryText;
+      const primary = document.createElement("span");
+      primary.className = "cryptowatcher-coin-name";
+      primary.textContent = primaryText;
+      nameCell.appendChild(primary);
+
+      if (symbolText && symbolText !== primaryText.toUpperCase()) {
+        const symbol = document.createElement("span");
+        symbol.className = "cryptowatcher-symbol";
+        symbol.textContent = symbolText;
+        nameCell.appendChild(symbol);
+      }
+
+      const validPrice = !row.error && Number.isFinite(Number(row.price)) && Number(row.price) > 0;
+      if (!validPrice) {
+        tr.classList.add("cryptowatcher-unavailable");
+        const status = document.createElement("span");
+        status.className = "cryptowatcher-status";
+        status.textContent = "Market data unavailable";
+        nameCell.appendChild(status);
+      }
       tr.appendChild(nameCell);
 
       const priceCell = document.createElement("td");
       priceCell.className = "right";
-      priceCell.textContent = row.error ? "—" : this.formatNumber(row.price, this.config.vsCurrency);
+      priceCell.textContent = validPrice
+        ? this.formatNumber(row.price, this.config.vsCurrency)
+        : "—";
       tr.appendChild(priceCell);
 
       periods.forEach((period) => {
         const cell = document.createElement("td");
         cell.className = "right";
-        const change = Number(row.changes?.[period]);
+        const rawChange = row.changes?.[period];
+        const change = Number(rawChange);
         const value = document.createElement("span");
-        if (!row.error && row.changes?.[period] !== null &&
-            row.changes?.[period] !== undefined && Number.isFinite(change)) {
+        if (!row.error && rawChange !== null && rawChange !== undefined && rawChange !== "" &&
+            Number.isFinite(change)) {
           value.className = change > 0 ? "pos" : change < 0 ? "neg" : "flat";
-          value.textContent = `${change.toFixed(2)}%`;
+          value.textContent = `${change > 0 ? "+" : ""}${change.toFixed(2)}%`;
         } else {
           value.className = "dimmed";
           value.textContent = "—";
@@ -171,6 +199,7 @@ Module.register("MMM-CryptoWatcher", {
         cell.appendChild(value);
         tr.appendChild(cell);
       });
+
       table.appendChild(tr);
     });
 
@@ -179,8 +208,6 @@ Module.register("MMM-CryptoWatcher", {
     if (this.providers.includes("xrpl.to")) {
       const credit = document.createElement("div");
       credit.className = "dimmed xrp-crypto-attribution";
-      credit.style.fontSize = "0.65em";
-      credit.style.marginTop = "4px";
       const link = document.createElement("a");
       link.href = "https://xrpl.to";
       link.target = "_blank";
@@ -189,6 +216,7 @@ Module.register("MMM-CryptoWatcher", {
       credit.appendChild(link);
       wrapper.appendChild(credit);
     }
+
     return wrapper;
   }
 });
