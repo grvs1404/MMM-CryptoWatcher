@@ -107,6 +107,18 @@ Use the token's exact XRPL issuer and currency code:
 }
 ```
 
+For tokens whose ledger currency differs from their market ticker, set `symbol` separately. For example, Schmeckles uses the ledger currency `Schmeckles` and the display ticker `SHM`:
+
+```js
+{
+  source: "xrpl",
+  issuer: "rPxw83ZP6thv7KmG5DpAW4cDW55DZRZ9wu",
+  currency: "Schmeckles",
+  label: "Schmeckles",
+  symbol: "SHM"
+}
+```
+
 For backward compatibility, current development code also accepts source "xpmarket" with issuer and currency. XRPL token data is retrieved through XRPL.to; the old apiXPMarket setting is not used. Configure apiXRPL instead.
 
 ## Percentage changes and historical data
