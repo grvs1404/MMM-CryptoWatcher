@@ -30,6 +30,7 @@ Use `source: "auto"` and provide a `query`. The module searches CoinGecko first 
     vsCurrency: "usd",
     changePeriods: ["1h", "24h", "7d", "30d"],
     updateInterval: 300000,
+    xrplApiKey: "", // optional free API key from xrpl.to for higher rate limits
     coins: [
       { source: "auto", query: "Bitcoin", label: "BTC" },
       { source: "auto", query: "Ethereum", label: "ETH" },
@@ -73,7 +74,7 @@ You can also pin a known CoinGecko ID:
 | `retryDelay` | `30000` | Retry delay after request errors |
 | `debug` | `false` | Log lookup and market request details |
 
-Search results are cached for 24 hours to reduce provider requests. Market prices are refreshed at the configured interval. A missing price/change is shown as an em dash, never as `NaN`.
+Search results are cached for 24 hours to reduce provider requests. Market prices are refreshed at the configured interval. A missing price/change is shown as an em dash, never as `NaN`. XRPL.to anonymous usage is limited; for a dashboard tracking many XRPL tokens with frequent refreshes, obtain a free API key from [xrpl.to](https://xrpl.to/docs) and set `xrplApiKey`. The module sends it as the documented `X-Api-Key` header.
 
 ## Troubleshooting
 
